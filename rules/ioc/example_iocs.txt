@@ -1,0 +1,7 @@
+# Example IOC list (type auto-detected, or prefix with type:)
+evil.example.com
+198.51.100.7
+10.20.30.40
+http://evil.example.com/a.bin
+dropper.exe
+path:C:\Users\bob\AppData\Local\Temp\sync.exe

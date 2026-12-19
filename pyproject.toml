@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pydisk-forensics"
+version = "1.0.0"
+description = "PyDisk Forensics - read-only command line digital forensics framework"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+  "typer>=0.9", "rich>=13", "pydantic>=2", "jinja2>=3.1", "pytsk3", "yara-python", "python-magic", "pefile", "python-registry", "python-evtx",
+  "pyelftools", "numpy", "pandas", "matplotlib", "reportlab",
+]
+
+[project.optional-dependencies]
+e01 = ["libewf-python"]
+lief = ["lief"]
+fat = ["pyfatfs", "setuptools<81"]
+test = ["pytest", "pytest-cov", "pyfatfs", "setuptools<81"]
+
+[project.scripts]
+pydisk = "pydisk.main:main"
+
+[tool.setuptools.packages.find]
+include = ["pydisk*"]
+
+[tool.setuptools.data-files]
+"share/pydisk/rules/yara" = ["rules/yara/*.yar"]
+"share/pydisk/rules/ioc" = ["rules/ioc/*.txt"]
+"share/pydisk/rules/detection" = ["rules/detection/*.json"]
+
+[tool.setuptools.package-data]
+pydisk = ["reports/templates/*.j2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --cov=pydisk --cov-report=term-missing:skip-covered"
+markers = ["slow: slow tests", "needs_mount: needs root FUSE/loop capabilities to build fixtures"]

@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "suspicious_names": [
+    {"id": "NAME-CREDTOOL", "pattern": "(mimikatz|procdump|lazagne|pwdump|gsecdump|wce\\.exe|fgdump|nanodump)", "severity": "high", "description": "File name matches a well-known credential-dumping tool (names are trivially changed; content verification required)"},
+    {"id": "NAME-REMOTEEXEC", "pattern": "(psexec|paexec|winexesvc|wmiexec|smbexec)", "severity": "medium", "description": "File name matches a remote-execution utility (also used by administrators)"},
+    {"id": "NAME-SCANNER", "pattern": "(nmap|masscan|advanced_ip_scanner|netscan)", "severity": "low", "description": "File name matches a network scanner"}
+  ],
+  "suspicious_locations": [
+    {"id": "LOC-RECYCLE-EXE", "pattern": "/\\$recycle\\.bin/.*\\.(exe|dll|scr|bat|ps1)$", "severity": "medium", "description": "Executable/script stored in the Recycle Bin"},
+    {"id": "LOC-PUBLIC-EXE", "pattern": "/users/public/.*\\.(exe|dll|scr|bat|ps1|vbs)$", "severity": "low", "description": "Executable in the world-writable Users/Public directory"}
+  ],
+  "correlation": {
+    "persistence_after_exe_seconds": 900,
+    "log_clear_window_seconds": 3600,
+    "failed_logon_threshold": 5,
+    "failed_logon_window_seconds": 600,
+    "task_event_window_seconds": 900
+  }
+}

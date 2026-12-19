@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PyDisk report {{ r.case.case_id }}</title>
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--mut:#57606a;--line:#d0d7de;--hdr:#f3f6fa;--hi:#cf222e;--me:#bc4c00;--lo:#57606a}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#30363d;--hdr:#161b22}}
+body{font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:2rem auto;max-width:1200px;padding:0 1rem}
+h1,h2,h3{margin:1.4em 0 .4em}h2{border-bottom:1px solid var(--line);padding-bottom:.2em}
+table{border-collapse:collapse;width:100%;margin:.5em 0;font-size:12.5px}th,td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;word-break:break-word}th{background:var(--hdr)}
+.mono{font-family:ui-monospace,monospace}.banner{background:var(--hdr);border:1px solid var(--line);padding:.6em 1em;border-radius:6px}
+.high{color:var(--hi);font-weight:700}.medium{color:var(--me);font-weight:700}.low{color:var(--lo)}.pill{border:1px solid var(--line);border-radius:10px;padding:0 6px;font-size:11px}
+.warn{color:var(--me)}.scroll{overflow-x:auto}details{margin:.3em 0}
+</style></head><body>
+<h1>PyDisk Forensics - Investigation Report</h1>
+<div class="banner">Case <b>{{ r.case.case_id }}</b> &middot; Examiner <b>{{ r.case.investigator }}</b> &middot; Generated {{ r.generated_utc }} &middot; PyDisk {{ r.tool.version }}<br>
+Every finding is labelled as a <i>confirmed observation</i>, <i>suspicious indicator</i>, <i>analytical interpretation</i> or <i>unverified hypothesis</i>. No indicator is proof of compromise on its own.<br>
+Chain-of-custody hash chain: <b class="{{ 'low' if r.custody_chain_valid else 'high' }}">{{ 'VALID' if r.custody_chain_valid else 'BROKEN at entry ' ~ r.custody_chain_first_invalid }}</b></div>
+<h2>Case information</h2>
+<table><tr><th>Case ID</th><td>{{ r.case.case_id }}</td><th>Name</th><td>{{ r.case.name }}</td></tr><tr><th>Investigator</th><td>{{ r.case.investigator }}</td><th>Organization</th><td>{{ r.case.organization }}</td></tr>
+<tr><th>Created</th><td>{{ r.case.created_utc }}</td><th>Description</th><td>{{ r.case.description }}</td></tr></table>
+{% for ev in r.evidence %}
+<h2>Evidence {{ ev.id }}</h2>
+<table><tr><th>Image</th><td class="mono">{{ ev.path }}</td><th>Format</th><td>{{ ev.format }}</td></tr>
+<tr><th>Size</th><td>{{ ev.size_bytes|size }} container / {{ ev.media_size_bytes|size }} media</td><th>Sector size</th><td>{{ ev.sector_size }}</td></tr>
+<tr><th>Description</th><td>{{ ev.description }}</td><th>Acquired / examined</th><td>{{ ev.acquisition_date or 'n/a' }} / {{ ev.examination_date }}</td></tr>
+<tr><th>Verification</th><td colspan="3"><b class="{{ 'low' if ev.verification_status.startswith('VERIFIED') else 'high' }}">{{ ev.verification_status }}</b></td></tr></table>
+<h3>Evidence integrity</h3>
+<div class="scroll"><table><tr><th>Phase</th><th>Scope</th><th>Algorithm</th><th>Value</th><th>Computed (UTC)</th><th>Matches initial</th></tr>
+{% for h in ev.hashes_initial + ev.hashes_final %}<tr><td>{{ h.phase }}</td><td>{{ h.scope }}</td><td>{{ h.algorithm }}</td><td class="mono">{{ h.value }}</td><td>{{ h.computed_utc }}</td><td>{{ {1:'yes',0:'NO'}.get(h.matches_initial,'-') }}</td></tr>{% endfor %}</table></div>
+{% if ev.stored_hashes %}<p>Hashes stored in acquisition metadata: <span class="mono">{{ ev.stored_hashes }}</span></p>{% endif %}
+<h3>Disk analysis</h3>
+<table><tr><th>#</th><th>Scheme</th><th>Start</th><th>End</th><th>Size</th><th>Type</th><th>Name</th><th>Filesystem</th><th>Warnings</th></tr>
+{% for p in ev.partitions %}<tr><td>{{ p.idx }}</td><td>{{ p.scheme }}</td><td>{{ p.start_sector }}</td><td>{{ p.end_sector }}</td><td>{{ p.size_bytes|size }}</td><td>{{ p.type_desc }}</td><td>{{ p.name }}</td><td>{{ p.filesystem }}</td><td class="warn">{{ p.warnings|join('; ') if p.warnings is iterable and p.warnings is not string else p.warnings }}</td></tr>{% endfor %}</table>
+<table><tr><th>Partition</th><th>Entries</th><th>Deleted</th><th>Directories</th><th>ADS</th><th>Hidden</th><th>System</th></tr>
+{% for s in ev.fs_stats %}<tr><td>{{ s.partition_idx }}</td><td>{{ s.total }}</td><td>{{ s.deleted or 0 }}</td><td>{{ s.dirs or 0 }}</td><td>{{ s.ads or 0 }}</td><td>{{ s.hidden or 0 }}</td><td>{{ s.system or 0 }}</td></tr>{% endfor %}</table>
+<h3>Confirmed observations</h3><ul>{% for o in ev.observations %}<li>{{ o }}</li>{% endfor %}</ul>
+{% for title,key in [('Suspicious indicators','suspicious_indicator'),('Analytical interpretations','analytical_interpretation'),('Unverified hypotheses','unverified_hypothesis'),('Other recorded observations','confirmed_observation')] %}
+<h3>{{ title }}</h3>{% set fl = ev.findings_by_class[key] %}
+{% if fl %}<div class="scroll"><table><tr><th>ID</th><th>Confidence</th><th>Rule</th><th>Artifact</th><th>Time (UTC)</th><th>Explanation</th><th>Recommended action</th></tr>
+{% for f in fl %}<tr><td>{{ f.finding_id }}</td><td class="{{ f.confidence }}">{{ f.confidence }}</td><td>{{ f.rule }}<br><b>{{ f.title }}</b></td><td class="mono">{{ f.artifact_path }}</td><td>{{ f.timestamp_utc or '' }}</td>
+<td>{{ f.explanation }}<details><summary>Supporting indicators ({{ f.indicators|length }})</summary><ul>{% for i in f.indicators %}<li class="mono">{{ i }}</li>{% endfor %}</ul></details></td><td>{{ f.recommended_action }}</td></tr>{% endfor %}</table></div>
+{% else %}<p>None recorded.</p>{% endif %}{% endfor %}
+<h3>Deleted files ({{ ev.deleted|length }} shown)</h3><div class="scroll"><table><tr><th>Path</th><th>Inode</th><th>Size</th><th>Modified</th><th>Timestamp basis</th><th>Recoverability</th></tr>
+{% for d in ev.deleted %}<tr><td class="mono">{{ d.path }}</td><td>{{ d.inode }}</td><td>{{ d.size }}</td><td>{{ d.mtime or '' }}</td><td>{{ d.tz_basis }}</td><td>{{ d.recoverability }}</td></tr>{% endfor %}</table></div>
+<h3>Recovered files ({{ ev.recovered|length }})</h3><div class="scroll"><table><tr><th>Method</th><th>Original path</th><th>Status</th><th>Size</th><th>SHA-256</th><th>Notes</th></tr>
+{% for x in ev.recovered %}<tr><td>{{ x.method }}</td><td class="mono">{{ x.original_path }}</td><td>{{ x.status }}</td><td>{{ x.size }}</td><td class="mono">{{ x.sha256 }}</td><td>{{ x.notes }}</td></tr>{% endfor %}</table></div>
+<h3>YARA matches ({{ ev.yara|length }})</h3><div class="scroll"><table><tr><th>Rule</th><th>Source</th><th>Path</th><th>Offset</th><th>Strings</th></tr>
+{% for y in ev.yara %}<tr><td>{{ y.rule }}</td><td>{{ y.source }}</td><td class="mono">{{ y.path }}</td><td>{{ y.byte_offset }}</td><td class="mono">{% for s in (y.strings or [])[:4] %}{{ s.identifier }}@{{ s.offset }} {{ s.ascii }}<br>{% endfor %}</td></tr>{% endfor %}</table></div>
+<h3>IOC matches ({{ ev.ioc|length }})</h3><div class="scroll"><table><tr><th>Type</th><th>Value</th><th>Location</th><th>Path</th><th>Offset</th><th>Context</th></tr>
+{% for i in ev.ioc %}<tr><td>{{ i.ioc_type }}</td><td class="mono">{{ i.ioc_value }}</td><td>{{ i.location }}</td><td class="mono">{{ i.path }}</td><td>{{ i.byte_offset }}</td><td>{{ i.context }}</td></tr>{% endfor %}</table></div>
+<h3>Relevant event log entries ({{ ev.events|length }})</h3><div class="scroll"><table><tr><th>Time (UTC)</th><th>ID</th><th>Rule</th><th>User</th><th>Computer</th><th>Data</th></tr>
+{% for e in ev.events %}<tr><td>{{ e.timestamp_utc }}</td><td>{{ e.event_id }}</td><td>{{ e.detection_rule }}</td><td>{{ e.username }}</td><td>{{ e.computer }}</td><td class="mono">{{ e.data }}</td></tr>{% endfor %}</table></div>
+<h3>Timeline</h3>
+<p>{{ ev.timeline_counts.total }} events stored; {{ ev.timeline_counts.flagged }} flagged; <b>{{ ev.timeline_counts.unknown_utc }}</b> events have no UTC value (timezone unknown - original value shown). <i>Origin</i> separates filesystem metadata timestamps from timestamps embedded in file content.</p>
+{% if ev.chart %}<img alt="timeline chart" style="max-width:100%" src="{{ ev.chart }}">{% endif %}
+<div class="scroll"><table><tr><th>Time (UTC)</th><th>Original value</th><th>TZ basis</th><th>Origin</th><th>MACB</th><th>Type</th><th>User</th><th>Description</th></tr>
+{% for t in ev.timeline %}<tr{% if t.suspicious %} style="background:rgba(207,34,46,.12)"{% endif %}><td>{{ t.ts_utc or '-' }}</td><td>{{ t.ts_original }}</td><td>{{ t.tz_basis }}</td><td>{{ t.ts_origin }}</td><td class="mono">{{ t.macb }}</td><td>{{ t.event_type }}</td><td>{{ t.username or '' }}</td><td>{{ t.description }}</td></tr>{% endfor %}</table></div>
+{% endfor %}
+<h2>Technical details</h2>
+<table><tr><th>Component</th><th>Version</th></tr>{% for k,v in r.tool_versions.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+<p>Ruleset versions (SHA-256 prefix): <span class="mono">{{ r.ruleset_versions|join(', ') or 'n/a' }}</span></p>
+<details><summary>Analysis configuration</summary><pre class="mono">{{ r.analysis_config }}</pre></details>
+<h3>Errors recorded during analysis</h3>{% if r.errors %}<ul>{% for e in r.errors %}<li><b>{{ e.status }}</b> {{ e.evidence }}/{{ e.operation }} ({{ e.ts }}): {{ e.message }}</li>{% endfor %}</ul>{% else %}<p>No errors recorded.</p>{% endif %}
+<h3>Limitations</h3><ul>{% for l in r.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+<h3>Hashes of exported artifacts</h3><div class="scroll"><table><tr><th>Path</th><th>SHA-256</th><th>Status</th></tr>{% for a in r.exported_artifacts %}<tr><td class="mono">{{ a.path }}</td><td class="mono">{{ a.sha256 }}</td><td>{{ a.status }}</td></tr>{% endfor %}</table></div>
+<h3>Chain of custody</h3><div class="scroll"><table><tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Details</th><th>Entry hash</th></tr>{% for c in r.custody %}<tr><td>{{ c.ts_utc }}</td><td>{{ c.action }}</td><td>{{ c.actor }}</td><td>{{ c.details }}</td><td class="mono">{{ c.entry_hash[:16] }}</td></tr>{% endfor %}</table></div>
+</body></html>
